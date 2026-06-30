@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Double Reflection → Translation</title>
+<style>
+  :root{
+    --ink:#1b2430;
+    --paper:#f7f5ef;
+    --grid:#d8d3c4;
+    --p-color:#2563eb;
+    --q-color:#9333ea;
+    --r-color:#dc2626;
+    --line-color:#1b2430;
+    --accent:#0f9d58;
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0;
+    font-family: 'Georgia', 'Iowan Old Style', serif;
+    background:var(--paper);
+    color:var(--ink);
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    padding:24px 16px 60px;
+  }
+  h1{
+    font-size:1.5rem;
+    font-weight:700;
+    letter-spacing:0.02em;
+    margin:0 0 4px;
+  }
+  .subtitle{
+    font-family: 'Helvetica Neue', Arial, sans-serif;
+    font-size:0.95rem;
+    color:#5a5448;
+    margin-bottom:18px;
+    text-align:center;
+    max-width:560px;
+  }
+  .stage{
+    position:relative;
+    background:#fffdf8;
+    border:1px solid var(--grid);
+    border-radius:6px;
+    box-shadow: 0 2px 14px rgba(0,0,0,0.06);
+  }
+  svg{ display:block; }
+  .controls{
+    margin-top:18px;
+    display:flex;
+    gap:10px;
+    flex-wrap:wrap;
+    justify-content:center;
+    font-family: 'Helvetica Neue', Arial, sans-serif;
+  }
+  button{
+    font-family: inherit;
+    font-size:0.85rem;
+    font-weight:600;
+    letter-spacing:0.02em;
+    padding:9px 16px;
+    border-radius:5px;
+    border:1px solid var(--ink);
+    background:var(--paper);
+    color:var(--ink);
+    cursor:pointer;
+    transition: background 0.15s, color 0.15s;
+  }
+  button:hover{ background:var(--ink); color:var(--paper); }
+  button:disabled{ opacity:0.35; cursor:default; }
+  button:disabled:hover{ background:var(--paper); color:var(--ink); }
+  .step-label{
+    margin-top:14px;
+    font-family: 'Helvetica Neue', Arial, sans-serif;
+    font-size:0.95rem;
+    min-height:1.4em;
+    text-align:center;
+    max-width:560px;
+  }
+  .legend{
+    display:flex;
+    gap:18px;
+    margin-top:10px;
+    font-family: 'Helvetica Neue', Arial, sans-serif;
+    font-size:0.82rem;
+    flex-wrap:wrap;
+    justify-content:center;
+  }
+  .legend span{ display:flex; align-items:center; gap:6px; }
+  .swatch{ width:12px; height:12px; border-radius:2px; display:inline-block; }
+  .note{
+    margin-top:22px;
+    font-family: 'Helvetica Neue', Arial, sans-serif;
+    font-size:0.85rem;
+    color:#5a5448;
+    max-width:560px;
+    text-align:center;
+    border-top:1px solid var(--grid);
+    padding-top:14px;
+  }
+  .slider-row{
+    margin-top:16px;
+    display:flex;
+    align-items:center;
+    gap:10px;
+    font-family:'Helvetica Neue', Arial, sans-serif;
+    font-size:0.88rem;
+    flex-wrap:wrap;
+    justify-content:center;
+  }
+  .slider-row input[type=range]{
+    width:220px;
+    accent-color: var(--p-color);
+  }
+  .slider-row span{
+    min-width:2.2em;
+    font-weight:700;
+    color:var(--p-color);
+  }
+  .drag-hint{
+    font-family: 'Helvetica Neue', Arial, sans-serif;
+    font-size:0.78rem;
+    color:#8a8270;
+    margin-top:6px;
+  }
+</style>
+</head>
+<body>
+
+<h1>Reflect twice, translate once</h1>
+<p class="subtitle">Triangle P is reflected in <strong>x = 2</strong> to make Q, then Q is reflected in <strong>x = 5</strong> to make R. Watch what single transformation takes P straight to R — then drag P anywhere and try again.</p>
+
+<div class="stage">
+  <svg id="canvas" width="640" height="420" viewBox="0 0 640 420"></svg>
+</div>
+
+<div class="slider-row">
+  <label for="posSlider">Slide P left/right before reflecting:</label>
+  <input type="range" id="posSlider" min="-6" max="6" step="0.5" value="0">
+  <span id="posValue">0</span>
+</div>
+
+<div class="controls">
+  <button id="btnReset">↺ Reset</button>
+  <button id="btnStep1">1. Reflect in x=2</button>
+  <button id="btnStep2">2. Reflect in x=5</button>
+  <button id="btnStep3">3. Reveal the translation</button>
+  <button id="btnPlay">▶ Play full animation</button>
+</div>
+
+<div class="step-label" id="stepLabel">Drag a vertex of P, or use the slider, to reposition the triangle — then press play.</div>
+<div class="drag-hint">Tip: dragging a vertex sets an exact position; the slider shifts the whole triangle left/right as a group.</div>
+
+<div class="legend">
+  <span><span class="swatch" style="background:var(--p-color)"></span>P (original)</span>
+  <span><span class="swatch" style="background:var(--q-color)"></span>Q (after reflecting in x=2)</span>
+  <span><span class="swatch" style="background:var(--r-color)"></span>R (after reflecting in x=5)</span>
+</div>
+
+<div class="note" id="finalNote"></div>
+
+<script>
+const svg = document.getElementById('canvas');
+const W = 640, H = 420;
+const originX = 80;          // pixel x for graph-x = 0
+const unit = 36;             // pixels per unit
+const lineXa = 2, lineXb = 5;
+
+function gx(x){ return originX + x*unit; }
+function gy(y){ return H/2 - y*unit; }
+function ix(px){ return (px - originX)/unit; }
+function iy(py){ return (H/2 - py)/unit; }
+
+let P = [ {x:-3,y:1.5}, {x:-1.5,y:3.5}, {x:-1,y:0.5} ];
+
+const NS = "http://www.w3.org/2000/svg";
+function el(tag, attrs){
+  const e = document.createElementNS(NS, tag);
+  for(const k in attrs) e.setAttribute(k, attrs[k]);
+  return e;
+}
+
+function reflectAcross(pt, lineX){
+  return { x: 2*lineX - pt.x, y: pt.y };
+}
+
+let state = { showQ:false, showR:false, showArrow:false };
+
+function drawGrid(){
+  const g = el('g', {});
+  for(let x=-6;x<=10;x++){
+    const px = gx(x);
+    if(px<0||px>W) continue;
+    g.appendChild(el('line',{x1:px,y1:0,x2:px,y2:H,stroke:'var(--grid)','stroke-width':1}));
+  }
+  for(let y=-5;y<=5;y++){
+    const py = gy(y);
+    if(py<0||py>H) continue;
+    g.appendChild(el('line',{x1:0,y1:py,x2:W,y2:py,stroke:'var(--grid)','stroke-width':1}));
+  }
+  // axes
+  g.appendChild(el('line',{x1:0,y1:gy(0),x2:W,y2:gy(0),stroke:'#aaa3', 'stroke-width':1.5}));
+  g.appendChild(el('line',{x1:gx(0),y1:0,x2:gx(0),y2:H,stroke:'#aaa3','stroke-width':1.5}));
+  return g;
+}
+
+function drawMirrorLines(){
+  const g = el('g', {});
+  [[lineXa,'x = 2'],[lineXb,'x = 5']].forEach(([lx,label])=>{
+    const px = gx(lx);
+    g.appendChild(el('line',{x1:px,y1:10,x2:px,y2:H-10,stroke:'var(--line-color)','stroke-width':2,'stroke-dasharray':'6 4'}));
+    const t = el('text',{x:px+6,y:22,'font-family':'Helvetica Neue, sans-serif','font-size':12,fill:'var(--line-color)','font-weight':'700'});
+    t.textContent = label;
+    g.appendChild(t);
+  });
+  return g;
+}
+
+function triPath(pts){
+  return `M ${gx(pts[0].x)} ${gy(pts[0].y)} L ${gx(pts[1].x)} ${gy(pts[1].y)} L ${gx(pts[2].x)} ${gy(pts[2].y)} Z`;
+}
+
+function drawTriangle(pts, color, opacity, id){
+  const g = el('g', {id});
+  g.appendChild(el('path',{d:triPath(pts), fill:color, 'fill-opacity':0.18*opacity, stroke:color,'stroke-width':2.5,'stroke-opacity':opacity}));
+  pts.forEach(p=>{
+    g.appendChild(el('circle',{cx:gx(p.x),cy:gy(p.y),r:4,fill:color,'fill-opacity':opacity}));
+  });
+  return g;
+}
+
+function makeDraggableVertices(pts, onChange){
+  const g = el('g',{});
+  pts.forEach((p, idx)=>{
+    const c = el('circle',{cx:gx(p.x),cy:gy(p.y),r:9,fill:'var(--p-color)','fill-opacity':0.001,stroke:'none',style:'cursor:grab'});
+    let dragging=false;
+    c.addEventListener('pointerdown', e=>{ dragging=true; c.setPointerCapture(e.pointerId); });
+    c.addEventListener('pointermove', e=>{
+      if(!dragging) return;
+      const rect = svg.getBoundingClientRect();
+      const px = (e.clientX-rect.left)*(W/rect.width);
+      const py = (e.clientY-rect.top)*(H/rect.height);
+      pts[idx] = { x: Math.round(ix(px)*2)/2, y: Math.round(iy(py)*2)/2 };
+      onChange();
+    });
+    c.addEventListener('pointerup', e=>{ dragging=false; });
+    g.appendChild(c);
+  });
+  return g;
+}
+
+function render(){
+  svg.innerHTML = '';
+  svg.appendChild(drawGrid());
+  svg.appendChild(drawMirrorLines());
+
+  const Q = P.map(p=>reflectAcross(p, lineXa));
+  const R = Q.map(p=>reflectAcross(p, lineXb));
+
+  if(state.showArrow){
+    P.forEach((p,i)=>{
+      const x1=gx(p.x), y1=gy(p.y), x2=gx(R[i].x), y2=gy(R[i].y);
+      svg.appendChild(el('line',{x1,y1,x2,y2,stroke:'var(--accent)','stroke-width':1.5,'stroke-dasharray':'4 3','marker-end':'url(#arrowhead)'}));
+    });
+    const defs = el('defs',{});
+    const marker = el('marker',{id:'arrowhead',markerWidth:8,markerHeight:8,refX:6,refY:4,orient:'auto'});
+    marker.appendChild(el('path',{d:'M0,0 L8,4 L0,8 Z', fill:'var(--accent)'}));
+    defs.appendChild(marker);
+    svg.appendChild(defs);
+  }
+
+  svg.appendChild(drawTriangle(P, 'var(--p-color)', 1, 'triP'));
+  if(state.showQ) svg.appendChild(drawTriangle(Q, 'var(--q-color)', 1, 'triQ'));
+  if(state.showR) svg.appendChild(drawTriangle(R, 'var(--r-color)', 1, 'triR'));
+
+  svg.appendChild(makeDraggableVertices(P, render));
+
+  document.getElementById('finalNote').textContent =
+    state.showR ? `Vector from P to R: (${(R[0].x-P[0].x).toFixed(0)}, ${(R[0].y-P[0].y).toFixed(0)}) — a translation 6 units right, no matter where P starts.` : '';
+}
+
+render();
+
+let lastSliderVal = 0;
+document.getElementById('posSlider').oninput = (e)=>{
+  const newVal = parseFloat(e.target.value);
+  const delta = newVal - lastSliderVal;
+  P = P.map(p=>({x:p.x+delta, y:p.y}));
+  lastSliderVal = newVal;
+  document.getElementById('posValue').textContent = newVal;
+  state = {showQ:false, showR:false, showArrow:false};
+  document.getElementById('stepLabel').textContent = 'P shifted. Press play or step through the reflections to check the result.';
+  render();
+};
+
+document.getElementById('btnStep1').onclick = ()=>{ state.showQ=true; state.showArrow=false; document.getElementById('stepLabel').textContent='Step 1: P reflected in x = 2 gives Q (purple).'; render(); };
+document.getElementById('btnStep2').onclick = ()=>{ state.showQ=true; state.showR=true; state.showArrow=false; document.getElementById('stepLabel').textContent='Step 2: Q reflected in x = 5 gives R (red).'; render(); };
+document.getElementById('btnStep3').onclick = ()=>{ state.showR=true; state.showArrow=true; document.getElementById('stepLabel').textContent='Step 3: the dashed green arrows show P maps directly to R by a single translation, vector (6, 0).'; render(); };
+document.getElementById('btnReset').onclick = ()=>{
+  state={showQ:false,showR:false,showArrow:false};
+  document.getElementById('stepLabel').textContent='Drag the blue triangle (P) or use the slider to reposition it, then press play.';
+  document.getElementById('posSlider').value = 0;
+  document.getElementById('posValue').textContent = '0';
+  lastSliderVal = 0;
+  render();
+};
+
+document.getElementById('btnPlay').onclick = async ()=>{
+  const buttons = document.querySelectorAll('button');
+  buttons.forEach(b=>b.disabled=true);
+  state={showQ:false,showR:false,showArrow:false}; render();
+  await new Promise(r=>setTimeout(r,500));
+  state.showQ=true; document.getElementById('stepLabel').textContent='Step 1: P reflected in x = 2 gives Q (purple).'; render();
+  await new Promise(r=>setTimeout(r,1400));
+  state.showR=true; document.getElementById('stepLabel').textContent='Step 2: Q reflected in x = 5 gives R (red).'; render();
+  await new Promise(r=>setTimeout(r,1400));
+  state.showArrow=true; document.getElementById('stepLabel').textContent='Step 3: P maps directly to R by a single translation, vector (6, 0) — twice the gap between the mirror lines.'; render();
+  buttons.forEach(b=>b.disabled=false);
+};
+</script>
+
+</body>
+</html>
